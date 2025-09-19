@@ -14,6 +14,7 @@ import (
 	"github.com/fatedier/frp/cmd/frplib/sub"
 	"github.com/fatedier/frp/pkg/util/system"
 	"github.com/fatedier/frp/pkg/util/version"
+	_ "golang.org/x/mobile/bind"
 )
 
 func main() {
@@ -81,19 +82,6 @@ func (p *Proxy) Start(listenAddr, user, pass string) (string, error) {
 			return user == username && pass == password
 		})
 	}
-
-	proxy.OnRequest().DoFunc(func(req *http.Request, ctx *goproxy.ProxyCtx) (*http.Request, *http.Response) {
-		if p.debug {
-			ctx.Logf("拦截请求, %s\n", req.URL.Path)
-		}
-		return req, nil
-	})
-	proxy.OnResponse().DoFunc(func(resp *http.Response, ctx *goproxy.ProxyCtx) *http.Response {
-		if p.debug {
-			ctx.Logf("拦截响应, %s, %s\n", resp.Request.URL.Path, resp.Status)
-		}
-		return resp
-	})
 
 	l, err := net.Listen("tcp", listenAddr)
 	if err != nil {
@@ -177,6 +165,138 @@ func (p *Proxy) Addr() string {
 	defer p.mu.Unlock()
 	return p.addr
 }
+
+//type Caller struct {
+//	debug bool
+//	pass  string
+//	mu    sync.Mutex
+//	srv   *http.Server
+//}
+//
+//func (c *Caller) Debug() {
+//	c.mu.Lock()
+//	defer c.mu.Unlock()
+//	c.debug = true
+//}
+//
+//func (c *Caller) Start(listenAddr, pass string) (string, error) {
+//	c.pass = pass
+//
+//	tr, _ := NewSpoofedRoundTripper(
+//		tlsclient.WithRandomTLSExtensionOrder(),
+//		tlsclient.WithDisableIPV6(),
+//		tlsclient.WithClientProfile(profiles.Chrome_133_PSK),
+//		tlsclient.WithTimeoutSeconds(10),
+//		tlsclient.WithTransportOptions(&tlsclient.TransportOptions{
+//			DisableKeepAlives:  true,
+//			DisableCompression: true,
+//		}),
+//	)
+//	coreCaller.DefaultHttpClient = &http.Client{
+//		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+//			return http.ErrUseLastResponse
+//		},
+//		Transport: tr,
+//		Timeout:   10 * time.Second,
+//	}
+//
+//	gin.SetMode(gin.ReleaseMode)
+//	s := gin.New()
+//	if c.debug {
+//		gin.SetMode(gin.DebugMode)
+//		s.Use(gin.Logger())
+//	}
+//
+//	s.Use(gin.Recovery())
+//	s.NoRoute(c.noHandle)
+//	s.NoMethod(c.noHandle)
+//	s.GET("/", c.index)
+//	s.POST("/call", c.caller)
+//
+//	srv := &http.Server{
+//		Addr:    listenAddr,
+//		Handler: s,
+//	}
+//	c.srv = srv
+//	go func() {
+//		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+//			log.Printf("listen: %s\n", err)
+//		}
+//	}()
+//
+//	return listenAddr, nil
+//}
+//
+//func (c *Caller) Stop() error {
+//	c.mu.Lock()
+//	defer c.mu.Unlock()
+//
+//	if c.srv == nil {
+//		return nil
+//	}
+//
+//	srv := c.srv
+//	c.srv = nil
+//
+//	if srv == nil {
+//		c.mu.Lock()
+//		c.srv = nil
+//		c.mu.Unlock()
+//		return errors.New("server not initialized")
+//	}
+//
+//	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+//	defer cancel()
+//
+//	return srv.Shutdown(ctx)
+//}
+//
+//func (c *Caller) IsRunning() bool {
+//	c.mu.Lock()
+//	defer c.mu.Unlock()
+//	return c.srv != nil
+//}
+//
+//func (c *Caller) index(ctx *gin.Context) {
+//	ctx.String(http.StatusOK, "nw smalls caller\nok")
+//}
+//
+//func (c *Caller) noHandle(ctx *gin.Context) {
+//	ctx.String(http.StatusNotFound, "not found")
+//}
+//
+//func (c *Caller) caller(ctx *gin.Context) {
+//	if len(c.pass) > 0 {
+//		pass := ctx.Query("pwd")
+//		if pass != c.pass {
+//			ctx.String(http.StatusUnauthorized, "unauthorized")
+//			return
+//		}
+//	}
+//	coreCaller.ServerWithInterceptor(ctx.Writer, ctx.Request, c)
+//}
+//
+//func (c *Caller) OnBefore(req *http.Request) (*http.Request, error) {
+//	origin := req.Header.Clone()
+//	hr := http.Header{}
+//	for k := range origin {
+//		hr[strings.ToLower(k)] = origin[k]
+//	}
+//	req.Header = hr
+//
+//	if c.debug {
+//		log.Printf("[OnBefore] method: %s, url: %s, header: %+v", req.Method, req.URL.String(), req.Header)
+//	}
+//	return req, nil
+//}
+//
+//func (c *Caller) OnAfter(resp *http.Response) (*http.Response, error) {
+//	if c.debug {
+//		log.Printf("[OnAfter] method: %s, url: %s, header: %+v", resp.Request.Method, resp.Request.URL.String(), resp.Request.Header)
+//		log.Printf("[OnAfter] proto: %s, code: %d, header: %+v", resp.Proto, resp.StatusCode, resp.Header)
+//	}
+//	return resp, nil
+//}
 
 func Version() string {
 	return "1.0.0"
